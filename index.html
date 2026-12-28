@@ -613,7 +613,7 @@
         const uploaded = await fetch(url + "/file",{method:"POST",referrerPolicy:"no-referrer",
           headers:{"Content-Type":"application/fhir+json",Authorization:"Bearer "+managementToken},body:token});
         if (!uploaded.ok) throw new Error();
-        const payload = {url,key:base64url(bytes),label:"Back health summary"};
+        const payload = {url,key:base64url(bytes),label:"Back Pain Summary"};
         const link = "shlink:/" + base64url(new TextEncoder().encode(JSON.stringify(payload)));
         viewer.href = "https://viewer.tcpdev.org/shlink.html#" + link;
         viewer.hidden = qr.hidden = false;
