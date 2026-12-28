@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>My health record</title>
+  <title>My back health</title>
   <script src="https://cdn.jsdelivr.net/npm/fhirclient@3.0.1/bundle/fhir-client.js"></script>
   <style>
     body { margin: 0; background: #f2f6f8; color: #173047; font: 1rem/1.55 system-ui, sans-serif; }
@@ -32,12 +32,37 @@
       #rows div { grid-template-columns: 1fr 1.2fr; }
       #rows dd { flex-direction: column; align-items: end; text-align: right; }
     }
+    [hidden] { display: none !important; }
+    h3 { font-size: 1rem; margin: 0 0 .4rem; }
+    .summary { background: #123d47; color: white; }
+    .summary h2 { font-size: 1.75rem; }
+    .summary p, .eyebrow { color: #c8f2eb; margin: .5rem 0 0; }
+    .eyebrow { font-weight: 600; font-size: .875rem; letter-spacing: .04em; }
+    #recent strong { font-size: 2rem; display: block; }
+    .tools { margin: 1rem 0; gap: .65rem; }
+    button, textarea { font: inherit; border: 1px solid #08766f; border-radius: .6rem; padding: .75rem; }
+    button { background: white; color: #00665f; cursor: pointer; font-weight: 600; }
+    .tools button { flex: 1 1 auto; }
+    button.primary, button:hover, button[aria-expanded=true] { background: #00665f; color: white; }
+    :focus-visible { outline: 3px solid #2978c5; outline-offset: 3px; }
+    details { margin-top: 1rem; }
+    summary { cursor: pointer; color: #00665f; font-weight: 600; }
+    fieldset { margin: 1rem 0; border: 1px solid #ccdce0; border-radius: .7rem; min-width: 0; }
+    legend { font-weight: 650; }
+    label { display: block; padding: .6rem 0; cursor: pointer; }
+    input { width: 1.15rem; height: 1.15rem; vertical-align: middle; accent-color: #00665f; }
+    .bar { display: grid; grid-template-columns: 4rem 1fr 5rem; gap: .65rem; align-items: center; margin: 1rem 0; }
+    .track { background: #e2edef; border-radius: .3rem; overflow: hidden; }
+    .fill { background: #08766f; height: 1rem; }
+    #qr { width: fit-content; max-width: 80%; padding: 1rem; background: white; }
+    #qr img, #qr canvas { max-width: 100%; height: auto; }
+    @media(max-width: 36rem) { .tools button { width: 100%; } }
   </style>
 </head>
 <body>
   <main>
     <header>
-      <h1>My health record</h1>
+      <h1>My back health</h1>
       <a href="./" id="sign-out" hidden>Sign out</a>
     </header>
     <p id="status" role="status">Loading your record…</p>
@@ -54,8 +79,53 @@
         <div><dt>Age</dt><dd id="age"></dd></div>
       </dl>
     </section>
+    <div id="tracker" hidden>
+      <section class="summary">
+        <div class="eyebrow">Tracking · ICD-11 ME84.2</div>
+        <h2>Low back pain</h2>
+        <h3>Recent questionnaire results · ODI 2.1b</h3>
+        <div id="recent" role="status"></div>
+        <p id="comparison"></p>
+      </section>
+      <nav aria-label="Back pain tools" class="tools">
+        <button aria-controls="meds" aria-expanded="false">Medications</button>
+        <button class="primary" id="begin" aria-controls="questions" aria-expanded="false">Start this week’s questionnaire</button>
+        <button aria-controls="progress" aria-expanded="false">View progress graph</button>
+      </nav>
+      <section id="meds" hidden>
+        <h2>Medications</h2>
+        <div id="medicine"></div>
+      </section>
+      <section id="questions" hidden>
+        <h2>This week’s questionnaire</h2>
+        <h3>Oswestry Disability Index (ODI) version 2.1b</h3>
+        <p>This questionnaire is designed to give us information about how your back (or leg) trouble affects your ability to manage in everyday life.</p>
+        <p>Please answer every section. Mark one box only in each section that most closely describes you today.</p>
+        <p>You can proceed without answering all questions — unanswered sections will be excluded from scoring.</p>
+        <p id="count" role="status">0 of 10 answered</p>
+        <form id="survey">
+          <div id="fields"></div>
+          <p>Each answer counts from 0 to 5. Your percentage is the points you selected divided by the maximum possible for answered questions. Higher percentages mean more impact.</p>
+          <p>Sandbox use only. Save one result per week, starting Monday. Saving again replaces this week’s result.</p>
+          <label><input type="checkbox" required> Save my percentage and answer count in this browser for weekly comparisons. Anyone with device access may see saved data after sign-out. No answers are sent to my medical record.</label>
+          <p id="warning" role="alert"></p>
+          <button class="primary">Save weekly result</button>
+        </form>
+        <p><small>ODI © Jeremy Fairbank, 1980. All Rights Reserved. For any information on the use of the ODI, please contact <a href="https://eprovide.mapi-trust.org" rel="noreferrer">Mapi Research Trust, Lyon, France</a>. Fairbank JCT, Pynsent PB. The Oswestry Disability Index. Spine 2000;25(22):2940-2953.</small></p>
+      </section>
+      <section id="progress" hidden>
+        <h2>Weekly progress</h2>
+        <p>Impact on daily life over the last eight weeks. Shorter bars mean less impact. Each date is the Monday of that week. Compare weeks with similar activities.</p>
+        <div id="bars"></div>
+      </section>
+      <details>
+        <summary>Manage saved results</summary>
+        <p>Remove all weekly results for this patient from this browser.</p>
+        <button id="erase">Delete weekly results</button>
+      </details>
+    </div>
     <section id="results" hidden>
-      <h2>Recent results</h2>
+      <h2>Recent results from your record</h2>
       <p id="notice" role="status">Loading your results…</p>
       <dl id="rows" hidden>
         <div><dt>Height</dt><dd><span id="height"></span><small></small></dd></div>
@@ -64,7 +134,18 @@
         <div><dt>LDL</dt><dd><span id="ldl"></span><small></small></dd></div>
       </dl>
     </section>
+    <section id="sharing" hidden>
+      <h2>Share a sandbox summary</h2>
+      <p>Generate a SMART Health Link QR code for your name, birth date, gender, latest saved ODI score and available recent measurements. Medications and individual answers are excluded.</p>
+      <p>Anyone with the code can open the summary. The public demo server may keep the encrypted file indefinitely. Use synthetic patients only.</p>
+      <label><input id="permission" type="checkbox"> I confirm this is synthetic sandbox data and agree to upload the encrypted summary to api.vaxx.link.</label>
+      <button id="generate" disabled>Generate SMART Health Link QR code</button>
+      <p id="message" role="status"></p>
+      <div id="qr" role="img" aria-label="SMART Health Link QR code" hidden></div>
+      <a id="viewer" hidden rel="noreferrer" target="_blank">Open summary in SMART Health Link viewer</a>
+    </section>
   </main>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script>
     const missing = "Not recorded";
     const codes = ["8302-2", "85354-9", "8480-6", "8462-4", "2085-9", "13457-7"];
@@ -177,12 +258,396 @@
         element("notice").textContent = "This sandbox patient has no matching observations.";
         return;
       }
+      observations = Object.values(latest);
       showRow("height", latest["8302-2"]);
       showPressure(latest);
       showRow("hdl", latest["2085-9"]);
       showRow("ldl", latest["13457-7"]);
       element("notice").hidden = true;
       element("rows").hidden = false;
+    }
+
+    const sections = [
+      [
+            "Section 1 - Pain intensity",
+            "I have no pain at the moment.",
+            "The pain is very mild at the moment.",
+            "The pain is moderate at the moment.",
+            "The pain is fairly severe at the moment.",
+            "The pain is very severe at the moment.",
+            "The pain is the worst imaginable at the moment."
+      ],
+      [
+            "Section 2 - Personal care (washing, dressing, etc.)",
+            "I can look after myself normally without causing extra pain.",
+            "I can look after myself normally, but it is very painful.",
+            "It is painful to look after myself, and I am slow and careful.",
+            "I need some help but manage most of my personal care.",
+            "I need help every day in most aspects of self care.",
+            "I do not get dressed, I wash with difficulty and I stay in bed."
+      ],
+      [
+            "Section 3 - Lifting",
+            "I can lift heavy objects without extra pain.",
+            "I can lift heavy objects, but it causes extra pain.",
+            "Pain prevents me from lifting heavy objects off the floor, but I can manage if they are conveniently positioned, e.g. on a table.",
+            "Pain prevents me from lifting heavy objects, but I can manage light to medium weights if they are conveniently positioned.",
+            "I can lift only very light objects.",
+            "I cannot lift or carry anything at all."
+      ],
+      [
+            "Section 4 - Walking",
+            "Pain does not prevent me from walking any distance.",
+            "Pain prevents me from walking more than one kilometre.",
+            "Pain prevents me from walking more than 500 metres.",
+            "Pain prevents me from walking more than 100 metres.",
+            "I can only walk using a stick or crutches.",
+            "I am in bed most of the time and have to crawl to the toilet."
+      ],
+      [
+            "Section 5 - Sitting",
+            "I can sit in any chair as long as I like.",
+            "I can sit in my favourite chair as long as I like.",
+            "Pain prevents me from sitting for more than 1 hour.",
+            "Pain prevents me from sitting for more than half an hour.",
+            "Pain prevents me from sitting for more than 10 minutes.",
+            "Pain prevents me from sitting at all."
+      ],
+      [
+            "Section 6 - Standing",
+            "I can stand as long as I want without extra pain.",
+            "I can stand as long as I want, but it causes me extra pain.",
+            "Pain prevents me from standing for more than 1 hour.",
+            "Pain prevents me from standing for more than half an hour.",
+            "Pain prevents me from standing for more than 10 minutes.",
+            "Pain prevents me from standing at all."
+      ],
+      [
+            "Section 7 - Sleeping",
+            "My sleep is never disturbed by pain.",
+            "My sleep is occasionally disturbed by pain.",
+            "I have less than 6 hours sleep because of pain.",
+            "I have less than 4 hours sleep because of pain.",
+            "I have less than 2 hours sleep because of pain.",
+            "I cannot sleep at all because of pain."
+      ],
+      [
+            "Section 8 - Sex life (if applicable)",
+            "My sex life is normal and causes no extra pain.",
+            "My sex life is normal but causes some extra pain.",
+            "My sex life is nearly normal but is very painful.",
+            "My sex life is severely restricted by pain.",
+            "My sex life is nearly absent because of pain.",
+            "Pain prevents any sex life at all."
+      ],
+      [
+            "Section 9 - Social life",
+            "My social life is normal and causes me no extra pain.",
+            "My social life is normal but increases the degree of pain.",
+            "Pain has no significant effect on my social life apart from limiting my more energetic interests, e.g. sport, etc.",
+            "Pain has restricted my social life, and I do not go out as often.",
+            "Pain has restricted social life to my home.",
+            "I have no social life because of pain."
+      ],
+      [
+            "Section 10 - Travelling",
+            "I can travel anywhere without pain.",
+            "I can travel anywhere, but it gives extra pain.",
+            "Pain is bad, but I manage journeys over two hours.",
+            "Pain restricts me to journeys of less than one hour.",
+            "Pain restricts me to short, necessary journeys under 30 minutes.",
+            "Pain prevents me from travelling except to receive treatment."
+      ]
+];
+    let observations = [];
+    let smart, storageKey, historyRows = [];
+
+    // Use this device's calendar to group results by Monday, even across daylight saving changes.
+    function dayKey(offset = 0, monday = false) {
+      const d = new Date();
+      if (monday) offset -= (d.getDay() + 6) % 7;
+      d.setDate(d.getDate() + offset);
+      return [d.getFullYear(), String(d.getMonth()+1).padStart(2,"0"), String(d.getDate()).padStart(2,"0")].join("-");
+    }
+
+    // Turn the supplied ODI sections into labeled groups. Each answer's position gives its points.
+    function buildSurvey() {
+      for (const [i, [title, ...options]] of sections.entries()) {
+        const group = document.createElement("fieldset");
+        const legend = document.createElement("legend");
+        legend.textContent = title;
+        group.append(legend);
+        for (const [points, text] of [...options, "Skip this section"].entries()) {
+          const label = document.createElement("label");
+          const input = document.createElement("input");
+          input.type = "radio";
+          input.name = "section" + i;
+          input.value = points === 6 ? "" : String(points);
+          label.append(input, " " + text);
+          group.append(label);
+        }
+        element("fields").append(group);
+      }
+    }
+
+    // Read checked answers, counting zero as an answer and leaving out skipped sections.
+    function pointsSelected() {
+      const values = [];
+      for (const value of new FormData(element("survey")).values()) {
+        if (value !== "") values.push(Number(value));
+      }
+      element("count").textContent = values.length + " of 10 answered";
+      return values;
+    }
+
+    // Read only this patient's weekly totals from this browser, newest first.
+    function savedRows() {
+      const rows = JSON.parse(localStorage.getItem(storageKey) || "[]");
+      return rows.filter(validRow).sort(byWeek);
+    }
+
+    // Ignore malformed stored scores so they cannot distort the chart.
+    function validRow(row) {
+      return row && /^\d{4}-\d{2}-\d{2}$/.test(row.week) && typeof row.day === "string" &&
+        Number.isInteger(row.count) && row.count >= 1 && row.count <= 10 &&
+        Number.isFinite(row.score) && row.score >= 0 && row.score <= 100;
+    }
+
+    // Sort the Monday dates so the newest week is first.
+    function byWeek(a,b) {
+      return b.week.localeCompare(a.week);
+    }
+
+    // Save only the total and dates locally. Show a percentage based on answered sections.
+    function saveSurvey(event) {
+      event.preventDefault();
+      const values = pointsSelected();
+      const warning = element("warning");
+      if (!values.length) {
+        warning.textContent = "Choose an answer in at least one section to calculate a score.";
+        return;
+      }
+      const week = dayKey(0,true);
+      let sum = 0;
+      for (const value of values) sum += value;
+      const score = Math.round(1000 * sum / (values.length * 5)) / 10;
+      try {
+        const weeks = new Map();
+        for (const row of savedRows()) weeks.set(row.week,row);
+        weeks.set(week,{week,day:dayKey(),score,count:values.length});
+        localStorage.setItem(storageKey,JSON.stringify([...weeks.values()]));
+        historyRows = savedRows();
+      } catch {
+        warning.textContent = "Couldn’t save your result. Check your browser’s storage settings.";
+        return;
+      }
+      event.target.reset();
+      pointsSelected();
+      warning.textContent = "";
+      element("begin").click();
+      renderHistory();
+      element("recent").scrollIntoView();
+      element("recent").focus();
+    }
+
+    // Show the latest local ODI observation, change from the previous entry and eight weekly bars.
+    function renderHistory() {
+      const [latest,previous] = historyRows;
+      const recent = element("recent");
+      recent.tabIndex = -1;
+      recent.textContent = "No weekly results saved in this browser yet.";
+      element("comparison").textContent = "";
+      element("erase").disabled = !latest;
+      if (latest) {
+        const score = document.createElement("strong");
+        score.textContent = latest.score + "% ODI";
+        recent.replaceChildren(score,dateLabel(latest.day) + " · " + latest.count + "/10 answered · This browser");
+        if (previous) {
+          const diff = Math.round((latest.score-previous.score)*10)/10;
+          element("comparison").textContent = (diff === 0 ? "Unchanged" :
+            Math.abs(diff) + " percentage points " + (diff > 0 ? "higher" : "lower")) +
+            " compared with " + previous.score + "% on " + dateLabel(previous.day) +
+            (previous.count !== latest.count ? ". Different numbers of sections were answered." : ".");
+        }
+      }
+      const bars = element("bars");
+      bars.replaceChildren();
+      const weeks = new Map();
+      for (const row of historyRows) weeks.set(row.week,row);
+      for (let i = 7; i >= 0; i--) {
+        const week = dayKey(-7*i,true);
+        const row = weeks.get(week);
+        const bar = document.createElement("div");
+        bar.className = "bar";
+        const track = document.createElement("div");
+        track.className = "track";
+        const fill = document.createElement("div");
+        fill.className = "fill";
+        fill.style.width = (row?.score || 0) + "%";
+        track.append(fill);
+        bar.append(dateLabel(week).split(",")[0],track,row ? row.score + "%" : "No entry");
+        bars.append(bar);
+      }
+    }
+
+    // Request active MedicationRequests on demand and show the prescription names without following references.
+    async function medications() {
+      const box = element("medicine");
+      box.textContent = "Loading prescriptions…";
+      try {
+        const id = smart.patient.id;
+        const items = await smart.request("MedicationRequest?status=active&patient=" + encodeURIComponent(id),
+          {flat:true,pageLimit:0});
+        const list = document.createElement("ul");
+        for (const item of items) {
+          const ref = item.subject?.reference;
+          if (item.resourceType !== "MedicationRequest" || item.status !== "active" ||
+              (ref && ref !== "Patient/"+id && !ref.endsWith("/Patient/"+id))) continue;
+          const name = item.medicationCodeableConcept;
+          const line = document.createElement("li");
+          line.textContent = name?.text || name?.coding?.[0]?.display || item.medicationReference?.display || "Name unavailable";
+          list.append(line);
+        }
+        box.textContent = list.children.length ? "Active prescriptions" : "No active prescriptions found.";
+        box.append(list);
+      } catch {
+        box.textContent = "Couldn’t load prescriptions. Please sign out and sign in again to allow medication access.";
+      }
+    }
+
+    // Open the chosen panel and keep the other tools collapsed without clearing unfinished answers.
+    function togglePanel(event) {
+      const selected = event.currentTarget;
+      for (const button of document.querySelectorAll(".tools button")) {
+        const panel = element(button.getAttribute("aria-controls"));
+        const open = button === selected && panel.hidden;
+        panel.hidden = !open;
+        button.setAttribute("aria-expanded",String(open));
+        if (open && panel.id === "meds") medications();
+      }
+    }
+
+    // Delete only this patient's saved percentages after confirmation.
+    function eraseScores() {
+      if (!confirm("Delete all weekly results for this patient from this browser?")) return;
+      try {
+        localStorage.removeItem(storageKey);
+        historyRows = [];
+        renderHistory();
+      } catch {
+        element("comparison").textContent = "Couldn’t delete the saved results.";
+      }
+    }
+
+    // Copy only displayed identity and numeric results into a local FHIR collection for sharing.
+    function summaryBundle() {
+      const patient = {resourceType:"Patient",id:crypto.randomUUID()};
+      const patientUrl = "urn:uuid:" + patient.id;
+      if (element("name").textContent !== missing) patient.name = [{text:element("name").textContent}];
+      if (smartBirth) patient.birthDate = smartBirth;
+      if (element("gender").textContent !== missing) patient.gender = element("gender").textContent;
+      const entry = [{fullUrl:patientUrl,resource:patient}];
+      const results = [...observations];
+      const latest = historyRows[0];
+      if (latest) results.push({
+        code:{text:"Oswestry Disability Index 2.1b (" + latest.count + "/10 answered)"},
+        effectiveDateTime:latest.day,status:"final",
+        valueQuantity:{value:latest.score,unit:"%",system:"http://unitsofmeasure.org",code:"%"}
+      });
+      for (const result of results) {
+        const resource = {resourceType:"Observation",id:crypto.randomUUID(),status:result.status || "unknown",
+          subject:{reference:patientUrl},code:result.code,effectiveDateTime:recorded(result) || undefined,
+          valueQuantity:result.valueQuantity};
+        if (loinc(result) === "85354-9") {
+          resource.component = [];
+          for (const part of result.component || []) {
+            if (["8480-6","8462-4"].includes(loinc(part))) {
+              resource.component.push({code:part.code,valueQuantity:part.valueQuantity});
+            }
+          }
+        }
+        entry.push({fullUrl:"urn:uuid:"+resource.id,resource});
+      }
+      return {resourceType:"Bundle",type:"collection",entry};
+    }
+
+    // Encode the random key and manifest information for the SMART Health Link.
+    function base64url(bytes) {
+      return btoa(String.fromCharCode(...bytes)).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
+    }
+
+    // Allow upload only for the SMART R4 simulator after the patient checks the consent box.
+    function enableShare() {
+      const server = new URL(smart.state.serverUrl);
+      const sandbox = server.origin === "https://launch.smarthealthit.org" &&
+        /^\/v\/r4\/sim\/[^/]+\/fhir\/?$/.test(server.pathname);
+      element("permission").disabled = !sandbox;
+      element("generate").disabled = !sandbox || !element("permission").checked;
+      if (!sandbox) element("message").textContent = "Sharing is available only in the SMART R4 simulator.";
+    }
+
+    // Encrypt the bundle locally, then upload the encrypted file to the sandbox demo host.
+    // Only the QR and viewer link contain the key needed to open the summary.
+    async function generateLink() {
+      enableShare();
+      if (element("generate").disabled) return;
+      const message = element("message");
+      const qr = element("qr");
+      const viewer = element("viewer");
+      viewer.hidden = qr.hidden = true;
+      qr.replaceChildren();
+      element("generate").disabled = element("permission").disabled = true;
+      message.textContent = "Preparing encrypted summary…";
+      try {
+        const bundle = summaryBundle();
+        const { CompactEncrypt } = await import("https://cdn.jsdelivr.net/npm/jose@4.15.5/+esm");
+        const bytes = crypto.getRandomValues(new Uint8Array(32));
+        const token = await new CompactEncrypt(new TextEncoder().encode(JSON.stringify(bundle)))
+          .setProtectedHeader({alg:"dir",enc:"A256GCM",cty:"application/fhir+json"}).encrypt(bytes);
+        const host = "https://api.vaxx.link/api/shl";
+        const created = await fetch(host,{method:"POST",headers:{"Content-Type":"application/json"},body:"{}",referrerPolicy:"no-referrer"});
+        if (!created.ok) throw new Error();
+        const {id,managementToken} = await created.json();
+        if (!id || !managementToken) throw new Error();
+        const url = host + "/" + encodeURIComponent(id);
+        const uploaded = await fetch(url + "/file",{method:"POST",referrerPolicy:"no-referrer",
+          headers:{"Content-Type":"application/fhir+json",Authorization:"Bearer "+managementToken},body:token});
+        if (!uploaded.ok) throw new Error();
+        const payload = {url,key:base64url(bytes),label:"Back health summary"};
+        const link = "shlink:/" + base64url(new TextEncoder().encode(JSON.stringify(payload)));
+        viewer.href = "https://viewer.tcpdev.org/shlink.html#" + link;
+        viewer.hidden = qr.hidden = false;
+        new QRCode(qr,{text:viewer.href,width:240,height:240,correctLevel:QRCode.CorrectLevel.L});
+        message.textContent = "Scan to open this snapshot. Share only with someone you trust.";
+      } catch {
+        message.textContent = "Couldn’t generate the QR code. The demo service may be unavailable.";
+      } finally {
+        element("permission").checked = false;
+        enableShare();
+      }
+    }
+
+    let smartBirth;
+    // Use the authorized server and patient ID to isolate saved scores and show the home tools.
+    function setup(client) {
+      smart = client;
+      if (!client.patient.id || !client.state?.serverUrl) return;
+      storageKey = "odi-2.1b:" + JSON.stringify([client.state.serverUrl,client.patient.id]);
+      element("tracker").hidden = element("sharing").hidden = false;
+      buildSurvey();
+      for (const button of document.querySelectorAll(".tools button")) button.onclick = togglePanel;
+      element("survey").onchange = pointsSelected;
+      element("survey").onsubmit = saveSurvey;
+      element("erase").onclick = eraseScores;
+      element("permission").onchange = enableShare;
+      element("generate").onclick = generateLink;
+      enableShare();
+      try {
+        historyRows = savedRows();
+        renderHistory();
+      } catch {
+        element("recent").textContent = "Saved results unavailable. Check browser storage.";
+      }
     }
 
     // Resume SMART sign-in and read Patient first. Keep personal details visible
@@ -194,6 +659,7 @@
         client = await FHIR.oauth2.ready();
         element("sign-out").hidden = false;
         const patient = await client.patient.read();
+        smartBirth = patient.birthDate;
         element("name").textContent = patientName(patient);
         element("gender").textContent = patient.gender || missing;
         element("birth").textContent = dateLabel(patient.birthDate) || missing;
@@ -209,6 +675,7 @@
       element("status").hidden = true;
       element("identity").hidden = false;
       element("results").hidden = false;
+      setup(client);
       try {
         await loadResults(client);
       } catch {
